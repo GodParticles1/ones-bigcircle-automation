@@ -19,3 +19,13 @@ python -B local-relay/tests/test_owner_pair_review.py
 ```
 
 隔离签发和验签增量保存在 [合成签名验收补丁](tests/fixtures/owner-pair-signed-loopback.patch)。公开基线的 Relay 缺少配对 `ReadGrant`、配对心跳和领取处理器。补丁的验收父树为 `8ef38a9b012bb59b4368ccdc8a6218300058ebbc`。经另行授权且具备同一父树时，从仓库根目录执行 `git apply --unidiff-zero local-relay/tests/fixtures/owner-pair-signed-loopback.patch`，然后运行 `local-relay/tests/test_signed_owner_pair.py`。签名测试在临时目录和回环端口自行生成测试密钥。公开分支的测试确认现版 Relay 不接受本机确认回执作为任务，同时保留现用构建入口和打包清单。
+
+## 隔离 Relay 心跳复测
+
+在已有 `cryptography` 的 Python 环境，从仓库根目录运行下列命令。测试生成临时签名密钥，在随机回环端口启动 Relay 子进程，并通过真实 HTTP 提交已确认申请。验签后仍须匹配本机确认记录、有效期、构建和浏览器实例、Relay 受众、原工单和字段。请求失败时只返回错误码。
+
+```powershell
+python -B local-relay/tests/test_owner_pair_heartbeat.py
+```
+
+重送及继承同一状态的 Relay 重启都会返回首个回执及其 `acceptedAt`，有效期届满则拒绝。回执证明申请曾获验证，不代表插件当前在线或 ONES 已读。隔离入口没有任务入口，正式安装包仅沿用现有生产文件清单。
