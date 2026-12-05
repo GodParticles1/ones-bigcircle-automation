@@ -98,14 +98,38 @@ class CompletionAcceptance(unittest.TestCase):
                 view = panel.HistoryPanel(master, state, person=PERSON, cutoff="2026-06-20T10:00:00+08:00",
                                           root_id="fixture-root", table_ids=("table-fixture",),
                                           native_run_date=date.fromisoformat(DAY))
-                for path, kind in ((excel, "XLSX"), (batch, "NATIVE")):
+                def confirm(path, kind):
                     view.select(path, kind)
                     view.preview_button.invoke()
                     self.assertIsNotNone(view.pending)
                     view.confirm_button.invoke()
-                before = view.output.read_bytes()
+
+                def select(queue, digest):
+                    queue.table.selection_set(digest)
+                    master.update()
+
+                def treatment(queue, text):
+                    widget = queue.inputs["treatment"]
+                    widget.delete("1.0", "end")
+                    widget.insert("1.0", text)
+                    queue.save_button.invoke()
+                    master.update()
+
+                confirm(excel, "XLSX")
                 view.completion_button.invoke()
                 work = view.completion_queue
+                key, = [e["digest"] for e in work.entries.values() if e["number"] == "QA-202"]
+                select(work, key)
+                treatment(work, "原先的人工草稿")
+                work.preview_button.invoke()
+                self.assertIn("原先的人工草稿", work.preview_text.get("1.0", "end-1c"))
+
+                confirm(batch, "NATIVE")
+                before = view.output.read_bytes()
+                self.assertEqual(work.preview_text.get("1.0", "end-1c"), "")
+                self.assertIn("本地账本已更新", work.ack.get())
+                self.assertEqual(work.inputs["treatment"].get("1.0", "end-1c"), "原先的人工草稿")
+                work.reload()
                 entries = list(work.entries.values())
                 self.assertEqual(len(entries), 6)
                 counterpart = [e for e in entries if e["number"] == "QA-202"]
@@ -114,17 +138,33 @@ class CompletionAcceptance(unittest.TestCase):
                 self.assertTrue(any("ROOT_MISSING" in e["reasons"] and "KEY_MISSING" in e["reasons"] for e in entries))
                 self.assertEqual(sum("EMPTY_REMARKS" in e["reasons"] for e in entries), 2)
                 self.assertTrue(all("KEY_UNVERIFIED" in e["reasons"] for e in entries))
+                other, = [e["digest"] for e in counterpart if e["digest"] != key]
+                self.assertIsNone(work.entries[other]["draft"])
+                select(work, other)
+                treatment(work, "增量独立草稿")
+                self.assertEqual(work.entries[key]["draft"]["treatment"], "原先的人工草稿")
+                self.assertEqual(work.entries[other]["draft"]["treatment"], "增量独立草稿")
                 work.filter.set("处理办法未明确")
                 work.render()
-                key = next(e["digest"] for e in counterpart if e["fields"]["rootCause"])
                 self.assertIn(key, work.table.get_children())
-                work.table.selection_set(key)
-                master.update()
-                work.inputs["treatment"].insert("1.0", "人工合成处置")
-                work.save_button.invoke()
-                master.update()
-                # The native observation with the same source key remains independent.
-                self.assertEqual(set(completion.read_drafts(state)), {key})
+
+                secondary = tk.Toplevel(master)
+                secondary.withdraw()
+                second = panel.HistoryPanel(secondary, state)
+                second.completion_button.invoke()
+                stale = second.completion_queue
+                select(stale, key)
+                stale.preview_button.invoke()
+                self.assertIn("原先的人工草稿", stale.preview_text.get("1.0", "end-1c"))
+                select(work, key)
+                treatment(work, "人工合成处置")
+                before_rejection = (state / completion.FILE).read_bytes()
+                stale.save_button.invoke()
+                self.assertIn("无法保存", stale.ack.get())
+                self.assertEqual(stale.preview_text.get("1.0", "end-1c"), "")
+                self.assertEqual(stale.inputs["treatment"].get("1.0", "end-1c"), "原先的人工草稿")
+                self.assertEqual((state / completion.FILE).read_bytes(), before_rejection)
+                self.assertEqual(set(completion.read_drafts(state)), {key, other})
             finally:
                 master.destroy()
             run = subprocess.run([sys.executable, "-B", __file__, "--reopen", str(state), key],

@@ -75,6 +75,10 @@ class CompletionQueue:
     def clear_preview(self, _event=None):
         self.write(self.preview_text, "")
 
+    def ledger_changed(self):
+        self.clear_preview()
+        self.ack.set("本地账本已更新。编辑框保留，请刷新后重新预览。")
+
     def select(self, _event=None):
         entry = self.selected()
         draft = (entry["draft"] or {}) if entry else {}
@@ -127,6 +131,7 @@ class CompletionQueue:
             completion.save_draft(self.state, current, self.inputs["rootCause"].get("1.0", "end-1c"),
                                   self.inputs["treatment"].get("1.0", "end-1c"))
         except (OSError, ValueError, KeyError, TypeError):
+            self.clear_preview()
             self.ack.set("无法保存。请核对账本和草稿是否变更，且每项不超过 4000 字符。")
             return
         self.reload("人工草稿已保存。可重新对账预览；工单对应和现值仍待核。")

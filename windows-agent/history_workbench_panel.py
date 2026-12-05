@@ -270,6 +270,9 @@ class HistoryPanel:
             else:
                 state, digest = ledger.save_ledger(self.output, self.pending, self.expected)
                 self.committed = self.pending
+            completion = getattr(self, "completion_queue", None)
+            if completion is not None and completion.window.winfo_exists():
+                completion.ledger_changed()
             self.status.set(f"{state} · 本地 JSON SHA-256 {digest[:16]} · 写入工单 0")
             self.invalidate()
         except Exception as error:
