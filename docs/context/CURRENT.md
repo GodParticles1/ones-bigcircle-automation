@@ -1,5 +1,14 @@
 # Current Context
 
+## Development checkpoint: desktop and Bridge (2026-12-05)
+
+This checkpoint preserves development evidence and next actions. It does not change the accepted 0.5.17 / 0.3.8 / 0.2.0 baseline, formal Writer hold, or release authority below.
+
+- **Desktop import and preview:** isolated Excel baseline and JSON delta feed the same review list. The synthetic desktop-to-extension test saved and read back two reviewed records; an obsolete plan and repeated confirmation did not dispatch another writer. No production batch acceptance follows.
+- **Connection and pairing:** an isolated Chromium MV3 harness verified explicit confirmation, loopback Relay verification, read-only receipt scope, and expiry. The clean Windows package passed 10 connection diagnostic cases; the desktop view distinguished an offline Relay and historical versus fresh heartbeat and exported redacted diagnostics. A healthy port, a site-enabled extension, a fresh heartbeat, and a trusted grant are separate checks.
+- **Live boundaries:** the regular Relay health check passed. The dedicated read-only Relay was not listening; its historical startup package did not have the current-instance trusted grant. Historical native-page tests are not plugin batch evidence. Production plugin writes, dedicated browser pairing, and scheduled file delivery remain unverified. Do not reinstall, switch endpoints, or use a test signer to override that result.
+- **Active next item:** use the existing desktop Connection Check to select regular or test, retain their independent settings, and guide the user to the browser for steps that require their confirmation. The candidate is under development, not shipped. Follow [the handoff](../../HANDOFF.md#desktop-and-bridge-continuation-2026-12-05) for build identity and the next verifiable actions.
+
 ## Current continuation — 2026-10-25
 
 The active integration decision is [Leader Control #1](https://github.com/GodParticles1/ones-bigcircle-automation/issues/1#issuecomment-6393734524). The current Leader owns priorities, independent review, integration and release decisions under `docs/governance/LEAD_RESPONSIBILITY.md`; local Pro Codex owns the bounded native-editor implementation and Windows runtime execution lane, with Dot providing coordination.
