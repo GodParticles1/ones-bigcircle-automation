@@ -11,6 +11,8 @@ This checkpoint preserves development evidence and next actions. It does not cha
 
 - **Source continuity:** the [desktop source checkpoint](https://github.com/GodParticles1/ones-bigcircle-automation/tree/ee60f0a48dab6a28b8aaed30033196971026a21c) is remote reviewable from the public baseline. Two source reconstructions produced the same 19-file manifest. It is not merged and is not the private Windows runtime package. The [manual completion queue](https://github.com/GodParticles1/ones-bigcircle-automation/tree/3864a7e8d4c9d7b3c731faba7eec396e233100c5) retained all six synthetic Excel/JSON records, distinguished missing fields and ambiguous matches, and reloaded operator drafts after restart without changing inputs or dispatching jobs. Actual ticket pairing and write acceptance remain separate.
 
+- **Manual intake fallback:** a clean desktop test accepted one synthetic workbook and one complete four-file JSON bundle, rejected empty/incomplete inputs, and did not create a new batch on repeat selection. A separate synthetic attachment comparison observed the file locally only after opening it in the client. This does not establish unattended scheduled delivery. The exact official-match and production writer gates are unchanged.
+
 ## Current continuation — 2026-10-25
 
 The active integration decision is [Leader Control #1](https://github.com/GodParticles1/ones-bigcircle-automation/issues/1#issuecomment-6393734524). The current Leader owns priorities, independent review, integration and release decisions under `docs/governance/LEAD_RESPONSIBILITY.md`; local Pro Codex owns the bounded native-editor implementation and Windows runtime execution lane, with Dot providing coordination.
