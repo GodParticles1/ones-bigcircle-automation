@@ -7,6 +7,14 @@
 3. Prefer the exact same official Chrome build for comparative tests. If the exact dedicated binary is unavailable, record each observed version, use the existing supported test browser for bounded tests, and do not count them as same-build acceptance. An optional, separately approved synthetic comparison can use the stock executable with a fresh isolated profile, without opening production data or altering regular Chrome.
 4. Restore dedicated live pairing only through its trusted local issuer and current-instance grant. Check a fresh scoped read-only receipt; keep scheduled delivery and formal plugin batch writing as separate gates. Do not treat a native-page read/write, a heartbeat, or isolated fixture results as production acceptance.
 
+### Proposed attended attachment intake
+
+- Reuse the history workbench's existing Excel/JSON import. Add an explicit **Fetch this batch** action, not a timer. Use only the user's current, unlocked desktop session and the intended conversation. If the exact expected attachment can be uniquely identified through supported UI controls, show the filename and click its download action once. Never use fixed screen coordinates, choose the newest file by guess, or use this path to circumvent a site policy.
+- If the window is locked, the target is missing or ambiguous, or the UI has no reliable target control, stop UI automation and hand off the single click to the user. The local tool waits only for the explicitly chosen file or complete known bundle. Check that writes have completed, validate the format and source metadata, and deduplicate by batch identity and content hash. For the raw JSON format, require the complete four-file bundle, not a marker or a partially downloaded file.
+- Preview locally, explain missing or conflicting fields, and never queue a production write from the fetch step. A resolved duplicate is reported as already imported; an unknown click or download result is read back before any further action. Keep the known manual import available.
+- Acceptance for a future implementation: use a synthetic correct card plus a similarly named distractor; require no click if the card is absent, ambiguous or the desktop is locked; verify a real local file and exact bytes after the single click; verify duplicate and interrupted downloads do not create new previews. This is a design, not scheduled delivery or runtime acceptance.
+
+
 ## Immediate continuation — 2026-10-25
 
 Start from `docs/context/CURRENT.md`, the [current Leader decision](https://github.com/GodParticles1/ones-bigcircle-automation/issues/1#issuecomment-6393734524), PR #111 and dependent PR #113. PR #109 is already merged; no installer rewrite or repeated old review is needed.
