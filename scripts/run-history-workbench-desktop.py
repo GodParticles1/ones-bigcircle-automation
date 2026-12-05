@@ -22,8 +22,9 @@ def main():
     module = root / "history-workbench" / "windows-agent"
     if args.test:
         env = dict(os.environ, PYTHONPATH=str(module))
-        subprocess.run([sys.executable, "-B", str(module / "tests" / "test_history_connection_diagnostic.py")],
-                       cwd=module, env=env, check=True)
+        for test in ("test_history_connection_diagnostic.py", "test_history_completion.py"):
+            subprocess.run([sys.executable, "-B", str(module / "tests" / test)],
+                           cwd=module, env=env, check=True)
         return
     # Candidate-owned sibling state; never share an existing formal inbox.
     state = root.with_name(root.name + "-history-state")

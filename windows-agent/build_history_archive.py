@@ -197,7 +197,8 @@ def build(plan, snapshot):
             elif not all(isinstance(raw.get(f), list) and all(identifier(x) for x in raw[f])
                          for f in ("handlerPersons", "dutyPersons", "contactPersons")):
                 label = "INCOMPLETE"
-            elif not isinstance(raw.get("remarks"), str) or not isinstance(raw.get("groupChatName"), str):
+            elif ((raw.get("remarks") is not None and not isinstance(raw["remarks"], str))
+                  or not isinstance(raw.get("groupChatName"), str)):
                 label = "INCOMPLETE"
             else:
                 handlers = raw["handlerPersons"]
@@ -211,7 +212,7 @@ def build(plan, snapshot):
                 else:
                     label = "UNIQUE_KEY"
                     reason = ("WAIT_SOURCE_AND_ONES_VERIFICATION" if handlers == [plan["person"]]
-                              and confirmed_two_section_proposal(raw["remarks"]) is not None
+                              and confirmed_two_section_proposal(raw.get("remarks") or "") is not None
                               else "REMARKS_OR_PRIMARY_HANDLER_NOT_READY")
         entry["category"] = label
         entry["externalKeyConflict"] = any(key_counts[k] > 1 for k in entry["possibleExternalClaims"])

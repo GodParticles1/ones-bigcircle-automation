@@ -26,6 +26,8 @@ def main():
                 "windows-agent/stage_scheduled_history.py", "windows-agent/receive_history_capture.py",
                 "windows-agent/history_private_path.py", "windows-agent/history_source_preview.py",
                 "windows-agent/history_connection_diagnostic.py",
+                "windows-agent/history_completion.py", "windows-agent/history_completion_panel.py",
+                "windows-agent/tests/test_history_completion.py",
                 "windows-agent/connection_diagnostic/Read-ConnectionDiagnostic.ps1",
                 "windows-agent/connection_diagnostic/RelayConnectionReport.ps1",
                 "windows-agent/tests/test_history_connection_diagnostic.py",

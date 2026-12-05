@@ -8,6 +8,7 @@ from tkinter import filedialog, ttk
 import history_workbench as ledger
 import receive_history_capture as receiver
 from history_connection_diagnostic import ConnectionDiagnostic
+from history_completion_panel import CompletionQueue
 
 STATUS_CN = {
     "SOURCE_ID_PENDING": "缺原生记录身份，待核",
@@ -90,6 +91,8 @@ class HistoryPanel:
         self.connection_check_button = ttk.Button(actions, text="Relay 连接与配对",
                                                   command=self.open_connection_diagnostic)
         self.connection_check_button.pack(side="right", padx=3)
+        self.completion_button = ttk.Button(actions, text="待补齐", command=self.open_completion)
+        self.completion_button.pack(side="right", padx=3)
         self.source_label = tk.StringVar(window, "未选择来源")
         tk.Label(body, textvariable=self.source_label, fg="#d0dfef", bg="#101f36", anchor="w").pack(fill="x")
         self.summary = tk.StringVar(window, "等待导入；真实 ONES 写入关闭。")
@@ -130,6 +133,23 @@ class HistoryPanel:
             dialog.withdraw()
         self.connection_diagnostic = ConnectionDiagnostic(dialog, self.state_dir)
 
+
+    def open_completion(self):
+        current = getattr(self, "completion_queue", None)
+        if current is not None and current.window.winfo_exists():
+            current.window.lift()
+            current.window.focus_set()
+            return
+        dialog = tk.Toplevel(self.window)
+        if self.window.state() == "withdrawn":
+            dialog.withdraw()
+        self.completion_queue = CompletionQueue(dialog, self.state_dir, self.completion_ledger)
+
+    def completion_ledger(self):
+        state = receiver.private_path.local_root(self.state_dir)
+        if self.output.exists():
+            receiver.private_path.read_leaf(state, self.output.name, ledger.MAX_LEDGER)
+        return ledger.load_ledger(self.output)
 
     def invalidate(self, *_):
         self.pending = self.incoming = self.expected = None
