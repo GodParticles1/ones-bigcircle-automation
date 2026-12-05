@@ -1,5 +1,12 @@
 # Handoff
 
+## Desktop and Bridge continuation (2026-12-05)
+
+1. Read the [current checkpoint](docs/context/CURRENT.md#development-checkpoint-desktop-and-bridge-2026-12-05). Finish the in-flight desktop candidate using the existing Connection Check: switch logical regular/test roles, save and read back each separately after restart, and verify stale diagnostics do not cross roles. Use two isolated loopback endpoints and synthetic data. Guide browser steps without enabling, installing, or pairing extensions on the user's behalf; report missing grants explicitly. No live tickets or new Writer.
+2. For the next Bridge release candidate, build both profiles from one reviewed source revision with a shared release number. Record each actual Chrome, Bridge and Relay version, source commit, artifact SHA-256, permission differences, and rollback artifact. Equal display versions do not prove identical artifacts. Preserve the regular and test browsers' profiles, pairing state and Relay endpoints independently; never copy credentials or a profile between roles. Validate the isolated test profile before proposing any move of the regular one.
+3. Prefer the exact same official Chrome build for comparative tests. If the exact dedicated binary is unavailable, record each observed version, use the existing supported test browser for bounded tests, and do not count them as same-build acceptance. An optional, separately approved synthetic comparison can use the stock executable with a fresh isolated profile, without opening production data or altering regular Chrome.
+4. Restore dedicated live pairing only through its trusted local issuer and current-instance grant. Check a fresh scoped read-only receipt; keep scheduled delivery and formal plugin batch writing as separate gates. Do not treat a native-page read/write, a heartbeat, or isolated fixture results as production acceptance.
+
 ## Immediate continuation — 2026-10-25
 
 Start from `docs/context/CURRENT.md`, the [current Leader decision](https://github.com/GodParticles1/ones-bigcircle-automation/issues/1#issuecomment-6393734524), PR #111 and dependent PR #113. PR #109 is already merged; no installer rewrite or repeated old review is needed.
