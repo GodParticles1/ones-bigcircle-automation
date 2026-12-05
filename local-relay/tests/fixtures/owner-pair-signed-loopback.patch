@@ -1,0 +1,260 @@
+diff --git a/local-relay/relay.py b/local-relay/relay.py
+index 7e5ee8e..56ddfa1 100644
+--- a/local-relay/relay.py
++++ b/local-relay/relay.py
+@@ -65,0 +66,7 @@ class ReadGrant:
++    def _read_document(self):
++        with self.path.open("rb") as stream:
++            raw = stream.read(8193)
++        if len(raw) > 8192:
++            raise ValueError("Read grant exceeds 8192 bytes")
++        return json.loads(raw)
++
+@@ -68,5 +75 @@ class ReadGrant:
+-            with self.path.open("rb") as stream:
+-                raw = stream.read(8193)
+-            if len(raw) > 8192:
+-                return None
+-            grant = json.loads(raw)
++            grant = self._read_document()
+diff --git a/local-relay/tests/test_signed_owner_pair.py b/local-relay/tests/test_signed_owner_pair.py
+new file mode 100644
+index 0000000..90b2327
+--- /dev/null
++++ b/local-relay/tests/test_signed_owner_pair.py
+@@ -0,0 +1,235 @@
++"""Ed25519 round-trip for paired reads on a disposable Relay and synthetic scope."""
++from contextlib import closing, contextmanager
++import hashlib
++from http.client import HTTPConnection
++import json
++import logging
++from pathlib import Path
++import secrets
++import sys
++import tempfile
++import threading
++import time
++import unittest
++
++from cryptography.exceptions import InvalidSignature
++from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++import owner_pair_review as review
++import relay
++
++
++DOMAIN = b"ONES paired field read / isolated Ed25519 v1\0"
++FIXTURE_ORIGIN = "https://fixture.invalid"
++
++
++def canonical(document):
++    return json.dumps(document, sort_keys=True, separators=(",", ":")).encode("utf-8")
++
++
++def issue_test_grant(database, request_id, trusted_scope, audience, signing_key, now):
++    confirmed = review.status(database, request_id, now)
++    if (confirmed["status"] != "BLOCKED_NO_TRUSTED_ISSUER"
++            or confirmed["localConfirmedAt"] is None
++            or confirmed["scope"] != trusted_scope
++            or trusted_scope["binding"]["onesOrigin"] != FIXTURE_ORIGIN):
++        raise ValueError("An exact, unexpired synthetic owner confirmation is required.")
++    pair = trusted_scope["pair"]
++    grant = {
++        "action": relay.PAIRED_READ,
++        "instanceSha256": pair["instanceSha256"],
++        "nonce": request_id[:32],
++        "expiresAt": confirmed["expiresAt"],
++        "payload": dict(
++            trusted_scope["binding"], executorId=pair["executorId"], buildId=pair["buildId"]
++        ),
++    }
++    claims = {"audience": audience, "requestId": request_id, "grant": grant}
++    return {"claims": claims, "signature": signing_key.sign(DOMAIN + canonical(claims)).hex()}
++
++
++class SignedTestReadGrant(relay.ReadGrant):
++    """Reuse the existing validator on the same in-memory grant that was authenticated."""
++
++    def __init__(self, path, trust_root, audience):
++        super().__init__(path)
++        self.trust_root = trust_root
++        self.audience = audience
++
++    def _read_document(self):
++        envelope = super()._read_document()
++        if not isinstance(envelope, dict) or set(envelope) != {"claims", "signature"}:
++            raise ValueError("Expected a signed test envelope.")
++        claims, signature = envelope["claims"], envelope["signature"]
++        if (not isinstance(claims, dict) or set(claims) != {"audience", "requestId", "grant"}
++                or claims["audience"] != self.audience
++                or not isinstance(signature, str) or len(signature) != 128):
++            raise ValueError("Wrong test audience or malformed envelope.")
++        try:
++            self.trust_root.verify(bytes.fromhex(signature), DOMAIN + canonical(claims))
++        except InvalidSignature as error:
++            raise ValueError("Untrusted signature.") from error
++        grant = claims["grant"]
++        if (not isinstance(grant, dict) or not isinstance(claims["requestId"], str)
++                or not review.DIGEST.fullmatch(claims["requestId"])
++                or grant.get("nonce") != claims["requestId"][:32]
++                or not isinstance(grant.get("payload"), dict)
++                or grant["payload"].get("onesOrigin") != FIXTURE_ORIGIN):
++            raise ValueError("Wrong signed request or test scope.")
++        return grant
++
++
++@contextmanager
++def running_relay(data, policy, proof):
++    app = relay.RelayApp(data, 0, logging.getLogger("signed-paired-test"), data / "errors.log",
++                         paired_grant=policy)
++    try:
++        with relay.PairedTestHTTPServer(("127.0.0.1", 0), relay.RelayHandler, app) as server:
++            app.port = server.server_port
++            thread = threading.Thread(target=server.serve_forever, daemon=True)
++            thread.start()
++
++            def request(path, body=None, instance_proof=proof):
++                headers = {
++                    relay.TOKEN_HEADER: app.token, relay.PAIR_HEADER: instance_proof,
++                    "Content-Type": "application/json",
++                }
++                with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as conn:
++                    conn.request("GET" if body is None else "POST", path,
++                                 None if body is None else canonical(body), headers)
++                    response = conn.getresponse()
++                    data_bytes = response.read()
++                    return response.status, json.loads(data_bytes) if data_bytes else None
++
++            try:
++                yield request
++            finally:
++                server.shutdown()
++                thread.join()
++    finally:
++        app.cleanup()
++
++
++class SignedOwnerPair(unittest.TestCase):
++    def setUp(self):
++        temp = tempfile.TemporaryDirectory()
++        self.addCleanup(temp.cleanup)
++        self.root = Path(temp.name)
++        self.database = self.root / "review" / review.DATABASE
++        self.queue = self.root / "relay"
++        self.queue.mkdir()
++        self.envelope = self.root / "signed-read.json"
++        self.signer = Ed25519PrivateKey.generate()
++        self.trust_root = self.signer.public_key()
++        self.audience = secrets.token_hex(16)
++        self.proof = secrets.token_hex(32)
++        pair = {
++            "instanceSha256": hashlib.sha256(self.proof.encode("ascii")).hexdigest(),
++            "buildId": "b" * 64,
++            "executorId": "test-owner",
++        }
++        binding = {
++            "onesOrigin": FIXTURE_ORIGIN, "accountUuid": "self", "assigneeUuid": "self",
++            "displayId": "SYN-1", "taskUuid": "task-one", "fieldId": "root-cause",
++            "teamUuid": "team", "projectUuid": "project", "issueTypeUuid": "bug",
++            "assigneeDepartmentUuid": "test-dept",
++        }
++        pair_path = self.root / "public-pair.json"
++        binding_path = self.root / "scope.json"
++        pair_path.write_bytes(canonical(pair))
++        binding_path.write_bytes(canonical(binding))
++        self.scope = review.scope_from(pair_path, binding_path, 300)
++        self.now = int(time.time())
++        self.heartbeat = dict(executorId=pair["executorId"], capabilities=[relay.PAIRED_READ],
++                              onesTabCount=1, extensionVersion="isolated")
++
++    def confirmed_envelope(self, *, at=None, signer=None):
++        at = self.now if at is None else at
++        draft = review.preview(self.database, self.scope, at)
++        confirmed = review.confirm(self.database, draft["requestId"], self.scope, at + 1)
++        self.assertFalse(confirmed["grantIssued"])
++        return issue_test_grant(
++            self.database, draft["requestId"], self.scope, self.audience, signer or self.signer, at + 1
++        )
++
++    def job_for(self, envelope):
++        grant = envelope["claims"]["grant"]
++        job_id = hashlib.sha256(canonical(grant)).hexdigest()
++        return dict(jobId=job_id, idempotencyKey=job_id, jobType=grant["action"], payload=grant["payload"])
++
++    def reject_envelope(self, envelope, *, audience=None):
++        self.envelope.write_bytes(canonical(envelope))
++        policy = SignedTestReadGrant(self.envelope, self.trust_root, audience or self.audience)
++        with running_relay(self.queue, policy, self.proof) as http:
++            self.assertEqual(http("/v1/extension/heartbeat", self.heartbeat)[0], 403)
++            self.assertEqual(http("/v1/jobs", self.job_for(envelope))[0], 400)
++            self.assertEqual(http("/v1/stats")[1]["jobsByState"], {})
++
++    def test_owner_confirmation_signs_one_exact_read_and_retry_reuses_receipt(self):
++        signed = self.confirmed_envelope()
++        self.assertEqual(self.confirmed_envelope(), signed)
++        self.envelope.write_bytes(canonical(signed))
++        self.assertIsNone(relay.ReadGrant(self.envelope).current())
++        policy = SignedTestReadGrant(self.envelope, self.trust_root, self.audience)
++        job = self.job_for(signed)
++        job_url = "/v1/jobs/" + job["jobId"]
++        with running_relay(self.queue, policy, self.proof) as http:
++            self.assertEqual(http("/health")[1]["allowedJobTypes"], [relay.PAIRED_READ])
++            self.assertEqual(http("/v1/extension/heartbeat", self.heartbeat, "f" * 64)[0], 403)
++            self.assertEqual(http("/v1/extension/heartbeat", self.heartbeat)[0], 200)
++            for field in ("taskUuid", "fieldId"):
++                wrong = dict(job, payload=dict(job["payload"], **{field: "other"}))
++                self.assertEqual(http("/v1/jobs", wrong)[0], 400)
++            self.assertEqual(http("/v1/jobs", dict(job, jobType="ONES_ROOT_CAUSE_WRITE"))[0], 400)
++            self.assertEqual(http("/v1/jobs", job)[0], 201)
++            self.assertTrue(http("/v1/jobs", job)[1]["deduplicated"])
++            self.assertEqual(http("/v1/extension/claim", self.heartbeat, "f" * 64)[0], 204)
++            code, response = http("/v1/extension/claim", self.heartbeat)
++            self.assertEqual(code, 200)
++            self.assertEqual(response["job"]["payload"], job["payload"])
++            self.assertEqual(http("/v1/extension/claim", self.heartbeat)[0], 204)
++            self.assertEqual(http("/v1/extension/paired-read-check", {
++                "jobId": job["jobId"], "executorId": self.heartbeat["executorId"],
++            })[0], 200)
++            result = dict(status="FIELD_BOUND_VERIFIED", displayId="SYN-1",
++                          buildId=self.scope["pair"]["buildId"], rawState="EMPTY_STRING")
++            self.assertEqual(http("/v1/extension/result", {
++                "jobId": job["jobId"], "executorId": self.heartbeat["executorId"],
++                "status": result["status"], "result": result,
++            })[0], 200)
++            final = http(job_url)[1]["job"]
++            self.assertEqual(final["result"], result)
++        with running_relay(self.queue, policy, self.proof) as http:
++            self.assertEqual(http(job_url)[1]["job"], final)
++            self.assertTrue(http("/v1/jobs", job)[1]["deduplicated"])
++            self.assertEqual(http("/v1/extension/claim", self.heartbeat)[0], 204)
++
++    def test_no_confirmation_or_changed_trusted_scope_cannot_sign(self):
++        draft = review.preview(self.database, self.scope, self.now)
++        with self.assertRaises(ValueError):
++            issue_test_grant(self.database, draft["requestId"], self.scope,
++                             self.audience, self.signer, self.now)
++        review.confirm(self.database, draft["requestId"], self.scope, self.now)
++        different = dict(self.scope, binding=dict(self.scope["binding"], fieldId="other"))
++        with self.assertRaises(ValueError):
++            issue_test_grant(self.database, draft["requestId"], different,
++                             self.audience, self.signer, self.now)
++
++    def test_expired_signature_grants_no_read(self):
++        self.reject_envelope(self.confirmed_envelope(at=self.now - 301))
++
++    def test_untrusted_signer_grants_no_read(self):
++        self.reject_envelope(self.confirmed_envelope(signer=Ed25519PrivateKey.generate()))
++
++    def test_changed_signed_field_grants_no_read(self):
++        signed = self.confirmed_envelope()
++        signed["claims"]["grant"]["payload"]["fieldId"] = "other-field"
++        self.reject_envelope(signed)
++
++    def test_another_relay_instance_cannot_reuse_signature(self):
++        self.reject_envelope(self.confirmed_envelope(), audience=secrets.token_hex(16))
++
++
++if __name__ == "__main__":
++    unittest.main(verbosity=2)
