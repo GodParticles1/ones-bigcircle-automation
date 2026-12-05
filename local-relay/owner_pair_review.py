@@ -35,7 +35,12 @@ def record(path):
 
 
 def scope_from(pair_path, binding_path, seconds):
-    pair, binding = record(pair_path), record(binding_path)
+    return checked_scope(record(pair_path), record(binding_path), seconds)
+
+
+def checked_scope(pair, binding, seconds):
+    if not isinstance(pair, dict) or not isinstance(binding, dict):
+        raise ValueError("Expected JSON objects for pair and binding.")
     if set(pair) != PAIR_KEYS or not all(isinstance(value, str) for value in pair.values()):
         raise ValueError("Expected the three-field public pairing receipt.")
     if not (DIGEST.fullmatch(pair["buildId"]) and DIGEST.fullmatch(pair["instanceSha256"])

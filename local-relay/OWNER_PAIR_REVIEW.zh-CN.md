@@ -29,3 +29,9 @@ python -B local-relay/tests/test_owner_pair_heartbeat.py
 ```
 
 重送及继承同一状态的 Relay 重启都会返回首个回执及其 `acceptedAt`，有效期届满则拒绝。回执证明申请曾获验证，不代表插件当前在线或 ONES 已读。隔离入口没有任务入口，正式安装包仅沿用现有生产文件清单。
+
+## 隔离 MV3 弹窗验收
+
+用现有 Playwright Chromium 和安装了 `cryptography` 的 Python 在仓库根目录运行 `node browser-bridge/tests/owner_pair_browser_test.cjs`。已有独立工具目录可通过 `NODE_PATH` 和 `PLAYWRIGHT_BROWSERS_PATH` 指定，Python 可通过 `ONES_TEST_PYTHON` 指定。
+
+测试启动两个临时浏览器配置。对照配置声明可选合成站点权限；验收配置预授同一合成站点权限。真实弹窗点击预览和确认后，MV3 worker 用临时令牌联系本机测试签发器，并向回环 Relay 提交签名信封。弹窗显示单票、单字段、到期时间，并等待 60 秒授权实际过期。确认数、Relay 回执数、任务数应分别为 1、1、0。两个配置的轮询和写入保持关闭，测试模块及测试密钥均在正式包清单之外。
