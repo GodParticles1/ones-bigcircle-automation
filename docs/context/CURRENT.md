@@ -1,5 +1,18 @@
 # Current Context
 
+## Development checkpoint: desktop and Bridge (2026-12-05)
+
+This checkpoint preserves development evidence and next actions. It does not change the accepted 0.5.17 / 0.3.8 / 0.2.0 baseline, formal Writer hold, or release authority below.
+
+- **Desktop import and preview:** isolated Excel baseline and JSON delta feed the same review list. The synthetic desktop-to-extension test saved and read back two reviewed records; an obsolete plan and repeated confirmation did not dispatch another writer. No production batch acceptance follows.
+- **Connection and pairing:** an isolated Chromium MV3 harness verified explicit confirmation, loopback Relay verification, read-only receipt scope, and expiry. The clean Windows package passed 10 connection diagnostic cases; the desktop view distinguished an offline Relay and historical versus fresh heartbeat and exported redacted diagnostics. A healthy port, a site-enabled extension, a fresh heartbeat, and a trusted grant are separate checks.
+- **Live boundaries:** the regular Relay health check passed. The dedicated read-only Relay was not listening; its historical startup package did not have the current-instance trusted grant. Historical native-page tests are not plugin batch evidence. Production plugin writes, dedicated browser pairing, and scheduled file delivery remain unverified. Do not reinstall, switch endpoints, or use a test signer to override that result.
+- **Desktop settings candidate `a7b40e6`:** two clean Windows desktop launches passed. Both synthetic connection settings survived restart; invalid addresses, duplicate ports and wrong installation directories were rejected. A late diagnostic for the old role was discarded after switching. The package's 100 files passed integrity checks (archive SHA-256 `b02a74e1c962e72f570b3d155dcc7da8772e4caa45b727924088336c77a99d73`). The candidate generates no jobs or ticket writes and does not provide a trusted issuer. It is not a release. The next active item is the same-source Bridge build and version handoff described [in the handoff](../../HANDOFF.md#desktop-and-bridge-continuation-2026-12-05).
+
+- **Source continuity:** the [desktop source checkpoint](https://github.com/GodParticles1/ones-bigcircle-automation/tree/ee60f0a48dab6a28b8aaed30033196971026a21c) is remote reviewable from the public baseline. Two source reconstructions produced the same 19-file manifest. It is not merged and is not the private Windows runtime package. The [manual completion queue](https://github.com/GodParticles1/ones-bigcircle-automation/tree/3864a7e8d4c9d7b3c731faba7eec396e233100c5) retained all six synthetic Excel/JSON records, distinguished missing fields and ambiguous matches, and reloaded operator drafts after restart without changing inputs or dispatching jobs. Actual ticket pairing and write acceptance remain separate.
+
+- **Manual intake fallback:** a clean desktop test accepted one synthetic workbook and one complete four-file JSON bundle, rejected empty/incomplete inputs, and did not create a new batch on repeat selection. A separate synthetic attachment comparison observed the file locally only after opening it in the client. This does not establish unattended scheduled delivery. The exact official-match and production writer gates are unchanged.
+
 ## Current continuation — 2026-10-25
 
 The active integration decision is [Leader Control #1](https://github.com/GodParticles1/ones-bigcircle-automation/issues/1#issuecomment-6393734524). The current Leader owns priorities, independent review, integration and release decisions under `docs/governance/LEAD_RESPONSIBILITY.md`; local Pro Codex owns the bounded native-editor implementation and Windows runtime execution lane, with Dot providing coordination.
