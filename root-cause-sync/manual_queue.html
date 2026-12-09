@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>ONES 本人手动队列</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#142540;font:16px/1.5 system-ui}main{max-width:1100px;margin:auto;padding:24px}h1{margin:0 0 12px}form,.card{background:#fff;border:1px solid #cbd6e4;border-radius:12px;padding:16px;margin:14px 0}h2{font-size:20px;margin:0}.actions,.fields{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.fields label{flex:1 1 300px}label{display:block}input,select,textarea,button{font:inherit}textarea{display:block;width:100%;min-height:5em;padding:8px;color:inherit;border:1px solid #9db0c9;border-radius:6px}button{padding:6px 12px;border:1px solid #234b80;border-radius:6px;background:#234b80;color:#fff;cursor:pointer}button:disabled{background:#536578;border-color:#536578;cursor:default}a{color:#134985}a:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #1479c3;outline-offset:3px}.state{font-weight:600;margin:8px 0}[hidden]{display:none!important}
+</style>
+<main>
+<h1>ONES 本人手动队列</h1>
+<p>逐票查看原值和拟写值。保存由本人在 ONES 页面手动完成。</p>
+<form><label for="owner">已核对的 ONES 账号</label><div class="actions">
+<select id="owner" required><option value="">请选择本人</option></select><button>查看本人队列</button></div></form>
+<p id="summary" role="status">请选择本人账号。</p>
+<section id="queue" aria-label="本人队列"></section>
+</main>
+<script type="application/json" id="model">__MODEL__</script>
+<script>
+const model = JSON.parse(document.getElementById('model').textContent);
+const form = document.querySelector('form'), owner = document.getElementById('owner');
+const queue = document.getElementById('queue'), summary = document.getElementById('summary');
+owner.add(new Option(model.name, model.owner));
+const invalidated = new Set();
+const statuses = {PENDING:'上次保存结果待核 · 仅查看原活动',STALE:'原值已变或未核实 · 请重新生成预览',
+  SAME:'当前预览同值 · 保留',INCOMPLETE:'来源或字段差异需人工补齐',REVIEW:'待核对最新 ONES 原值'};
+const add = (parent, tag, text) => {
+  const element = document.createElement(tag);
+  if(text !== undefined) element.textContent = text;
+  parent.append(element);
+  return element;
+};
+function field(parent, title, value) {
+  const label = add(parent,'label',title);
+  const input = add(label,'textarea');
+  input.readOnly = true;
+  input.value = value;
+  return input;
+}
+
+function render(row) {
+  const card = add(queue,'article');
+  card.className = 'card';
+  add(card,'h2',row.id + ' · ' + row.date);
+  const link = add(card,'a','打开 ONES 正规详情');
+  link.href = row.url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  const message = add(card,'p',statuses[row.state]);
+  message.className = 'state';
+  message.setAttribute('role','status');
+  const fields = add(card,'div');
+  fields.className = 'fields';
+  if(row.current !== null)field(fields,'问题根因原值',row.current || '（空白）');
+  if(row.state !== 'REVIEW')return;
+  const proposal = field(fields,'问题根因拟写值',row.desired);
+  const proof = add(add(card,'label','粘贴 Bridge 的最新只读回执 JSON'),'textarea');
+  proof.spellcheck = false;
+  const actions = add(card,'div');
+  actions.className = 'actions';
+  const verify = add(actions,'button','核对原值');
+  const choiceLabel = add(actions,'label');
+  const overwrite = add(choiceLabel,'input');
+  overwrite.type = 'checkbox';
+  choiceLabel.append(row.current ? '逐字段选择覆盖（默认保留）' : '确认由本人填入空字段');
+  const copy = add(actions,'button','复制拟写值');
+  copy.disabled = overwrite.disabled = true;
+  const staleKey = 'ones-manual-stale:'+JSON.stringify([model.owner,row.url,row.field,row.digest]);
+  let verifiedAt = 0, stale = invalidated.has(staleKey), expiry;
+  try{stale ||= sessionStorage.getItem(staleKey) === '1';}catch(_){}
+  if(stale)message.textContent = statuses.STALE;
+  const fresh = () => !stale && verifiedAt > 0 && Date.now() >= verifiedAt && Date.now() - verifiedAt <= 300000;
+  function refresh() {
+    overwrite.disabled = !fresh();
+    copy.disabled = !fresh() || !overwrite.checked;
+  }
+  function reset(text) {
+    clearTimeout(expiry);
+    verifiedAt = 0;
+    overwrite.checked = false;
+    refresh();
+    message.textContent = text;
+  }
+  proof.oninput = () => reset(stale ? statuses.STALE : statuses.REVIEW);
+  overwrite.onchange = refresh;
+  verify.onclick = () => {
+    reset(statuses.REVIEW);
+    if(stale){message.textContent = statuses.STALE;return;}
+    let read;
+    try{read = JSON.parse(proof.value);}catch(_){message.textContent = '回执不是可读的 JSON。';return;}
+    if(read?.status !== 'MANUAL_QUEUE_FIELD_READ_VERIFIED' || read.displayId !== row.id ||
+       read.taskUuid !== row.task || read.fieldId !== row.field || read.href !== row.url ||
+       read.accountUuid !== model.owner || read.assigneeUuid !== model.owner){
+      message.textContent = '回执无法核实本人、工单、页面或字段。';
+      return;
+    }
+    const captured = Date.parse(read.checkedAt);
+    if(!Number.isFinite(captured) || captured > Date.now() || Date.now()-captured > 300000){
+      message.textContent = '回执已过期，请重新读取。';
+      return;
+    }
+    if(read.digest !== row.digest){
+      stale = true;
+      invalidated.add(staleKey);
+      try{sessionStorage.setItem(staleKey,'1');}catch(_){}
+      message.textContent = statuses.STALE;
+      return;
+    }
+    verifiedAt = captured;
+    expiry = setTimeout(() => reset('回执已过期，请重新读取。'), 300001 - (Date.now()-captured));
+    message.textContent = row.current ? '原值已核对 · 默认保留' : '原值已核对 · 空白字段';
+    refresh();
+  };
+  copy.onclick = async () => {
+    if(!fresh() || !overwrite.checked){reset('请重新核对并确认该字段。');return;}
+    try {
+      await navigator.clipboard.writeText(row.desired);
+      message.textContent = '已复制拟写值。请到 ONES 再核对后手动保存。';
+    } catch (_) {
+      proposal.focus();
+      proposal.select();
+      message.textContent = '已选中拟写值，可用 Ctrl+C 复制。';
+    }
+  };
+}
+owner.oninput = () => { queue.replaceChildren(); summary.textContent = '请查看本人队列。'; };
+form.onsubmit = event => {
+  event.preventDefault();
+  queue.replaceChildren();
+  if(owner.value !== model.owner){summary.textContent = '请先选择已核对的本人账号。';return;}
+  model.rows.forEach(render);
+  summary.textContent = '本人队列 ' + model.rows.length + ' 条。';
+};
+</script>
+</html>

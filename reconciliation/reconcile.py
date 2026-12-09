@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 SCHEMA_VERSION = "ones.bigcircle-reconciliation/v1alpha1"
+CASE_FEED_SCHEMA = "bigcircle.confirmed-case-export/v1alpha1"
 IMPLEMENTATION_VERSION = "0.2.1"
 MIN_DATE = date(2026, 6, 1)
 FINAL_WRITE_STATES = {
@@ -143,10 +144,13 @@ def person_scope_compatible(local_people, assignee):
     return assignee_name in {normalize_person_name(p) for p in local_people if normalize_person_name(p)}
 
 
-def normalize_case(raw, index):
+def normalize_case(raw, index, *, canonical_feed=False):
     group_name = first(raw, ["groupChatName", "groupName", "chatName", "群聊名称"], "")
     explicit_key = first(raw, ["sourceTicketKey", "sourceTicketNo", "source_ticket_key"])
-    source_key = normalize_source_key(explicit_key) if explicit_key else extract_source_key(group_name)
+    if canonical_feed:
+        source_key = normalize_source_key(raw.get("sourceTicketKey"))
+    else:
+        source_key = normalize_source_key(explicit_key) if explicit_key else extract_source_key(group_name)
     d = parse_case_date(first(raw, ["caseDate", "date", "createdAt", "日期"]))
     duty = listify(first(raw, ["dutyPersons", "dutyPerson", "值班人"]))
     handlers = listify(first(raw, ["handlerPersons", "handlerPerson", "处理人"]))
@@ -259,14 +263,16 @@ def validate_bigcircle_metadata(cases_doc, raw_cases):
     return warnings
 
 
-def resolve_local_key(case_row, ones_by_key):
+def resolve_local_key(case_row, ones_by_key, *, canonical_feed=False):
     explicit = normalize_source_key(case_row.get("sourceTicketKey"))
     group_name = case_row.get("groupChatName") or ""
     hits = inventory_key_hits(group_name, ones_by_key)
 
     if len(hits) > 1:
         return explicit, "AMBIGUOUS", "MULTIPLE_VERIFIED_INVENTORY_KEYS_IN_GROUP_NAME"
-    if len(hits) == 1 and (not explicit or len(ones_by_key.get(explicit, [])) == 0):
+    # A canonical producer's key or explicit null is independent of the ONES
+    # inventory. A partial overlap can make an ambiguous title look unique.
+    if not canonical_feed and len(hits) == 1 and (not explicit or len(ones_by_key.get(explicit, [])) == 0):
         return hits[0], "MATCHED", "EXACT_VERIFIED_INVENTORY_KEY_EMBEDDED"
 
     if not explicit:
@@ -333,6 +339,10 @@ def reconcile(inventory, cases_doc, configured_people=None):
         raise ValueError("inventory gate failed: " + "; ".join(errors))
 
     raw_cases, embedded_people = read_cases_document(cases_doc)
+    canonical_feed = isinstance(cases_doc, dict) and cases_doc.get("schema") == CASE_FEED_SCHEMA
+    if canonical_feed and any(not isinstance(row, dict) or row.get("caseStatus") != "CONFIRMED_REAL_CASE"
+                              for row in raw_cases):
+        raise ValueError("CASE_FEED_NON_CONFIRMED_ROW")
     export_warnings = validate_bigcircle_metadata(cases_doc, raw_cases)
     if configured_people is None:
         configured_people = embedded_people
@@ -344,7 +354,7 @@ def reconcile(inventory, cases_doc, configured_people=None):
             ones_by_key[key].append(ticket)
     duplicate_ones_keys = sorted(k for k, rows in ones_by_key.items() if len(rows) > 1)
 
-    normalized_cases = [normalize_case(c, i) for i, c in enumerate(raw_cases)]
+    normalized_cases = [normalize_case(c, i, canonical_feed=canonical_feed) for i, c in enumerate(raw_cases)]
     included = []
     excluded_prebaseline = 0
     excluded_people = 0
@@ -361,7 +371,7 @@ def reconcile(inventory, cases_doc, configured_people=None):
     results = []
     for c in included:
         row = dict(c)
-        resolved_key, status, reason = resolve_local_key(row, ones_by_key)
+        resolved_key, status, reason = resolve_local_key(row, ones_by_key, canonical_feed=canonical_feed)
         row["sourceTicketKey"] = resolved_key
         row["matchedOnesDisplayId"] = None
         row["matchedOnesTaskUuid"] = None

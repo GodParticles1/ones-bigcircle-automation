@@ -1,0 +1,74 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>大圆案例与 ONES 工单对照</title><style>
+*{box-sizing:border-box}body{font:16px/1.6 system-ui,sans-serif;color:#173333;background:#f4f7f6;margin:0}main{max-width:1200px;margin:auto;padding:32px 20px}h1{font-size:28px}form,section{background:white;padding:20px;border:1px solid #c9d8d5;border-radius:8px;margin:16px 0}form{display:flex;align-items:end;gap:18px;flex-wrap:wrap}label{display:grid;gap:5px}input,select,button{font:inherit;padding:6px 10px}button{background:#145c56;color:white;border:0;border-radius:4px;cursor:pointer}button:disabled{background:#647773;cursor:default}table{border-collapse:collapse;width:100%}td,th{padding:9px;text-align:left;border-bottom:1px solid #ddd;white-space:pre-wrap;vertical-align:top}section{overflow:auto}output{display:block;margin-top:10px}</style>
+<main><h1>大圆案例与 ONES 工单对照</h1>
+<form><label>案例日期起<input id="start" type="date" required></label><label>案例日期止<input id="end" type="date" required></label>
+<label>当前处理人<select id="owner" required><option value="">请选择</option></select></label><button>预览工单</button></form>
+<section><p id="summary">请选择大圆案例日期和当前处理人。</p><table><thead><tr><th>工单</th><th>案例日期</th><th>匹配结果</th><th>ONES 问题根因原值</th><th>大圆根因</th><th>大圆解决办法</th></tr></thead><tbody></tbody></table></section>
+<button id="execute" disabled>执行合成批次</button><output id="status">本地只读预览</output></main>
+<script type="application/json" id="model">__MODEL__</script><script>
+const model=JSON.parse(document.querySelector('#model').textContent);
+const el=id=>document.getElementById(id), form=document.querySelector('form'), tbody=document.querySelector('tbody');
+el('owner').add(new Option(model.name,model.owner));
+const dates=model.rows.map(r=>r.date).filter(Boolean).sort();
+el('start').value=dates[0]||'';el('end').value=dates.at(-1)||'';
+const reasons={PREVIEW_ONLY:'可处理',REASSIGNED:'已转派',FIELD_CHANGED:'字段已变化',NO_SOURCE_CASE:'无对应案例',CONFLICTING_SOURCE_CASES:'来源冲突',SOURCE_HANDLER_MISMATCH:'大圆处理人不匹配',UNCHANGED:'内容相同'};
+const changes={ADD:'新增',CHANGE:'变更',SAME:'相同'};
+const foreground=typeof window.prepareForegroundBatch==='function'&&typeof window.runForegroundBatch==='function';
+const execute=el('execute'), status=el('status');
+if(foreground)execute.textContent='确认所选字段并保存';
+let selection=null,submitted=false,preparing=false;
+form.oninput=()=>{selection=null;el('execute').disabled=true;tbody.replaceChildren();el('summary').textContent='筛选条件已变更，请重新预览。'};
+form.onsubmit=async event=>{
+event.preventDefault();if(preparing||submitted)return;
+const start=el('start').value,end=el('end').value;
+execute.disabled=true;
+if(start>end||el('owner').value!==model.owner){el('summary').textContent='请核对日期范围和当前处理人。';return}
+tbody.replaceChildren();const ids=[],nativeChoices=[];
+for(const row of model.rows){if(row.date&&(row.date<start||row.date>end))continue;
+const tr=tbody.insertRow();if(row.canFill)ids.push(row.id);
+for(const value of [row.id,row.date||'日期未核实',row.reason==='PREVIEW_ONLY'&&!row.canFill?'原值非空，仅预览':(reasons[row.reason]||row.reason),row.current===''?'（空）':row.current,
+row.changes?changes[row.changes.rootCause]+' · '+row.rootCause:'',row.changes?changes[row.changes.solution]+' · '+row.solution:''])
+tr.insertCell().textContent=value??'';
+if(foreground&&row.nativeTarget){
+  const input=document.createElement('input');input.type='checkbox';input.checked=!row.current;
+  const label=document.createElement('label');
+  label.append(input,row.current?'覆盖该票问题根因':'填入空白问题根因');
+  tr.insertCell().append(label);
+  nativeChoices.push({id:row.id,fieldId:row.nativeTarget.fieldId,input});
+}
+}
+selection={owner:model.owner,start,end,ids};
+if(foreground){
+  preparing=true;
+  const requested=selection;
+  status.textContent='正在核对当前账号、处理人和字段版本。';
+  try{
+    if(!nativeChoices.length){status.textContent='无可保存目标。';return;}
+    await window.prepareForegroundBatch({owner:requested.owner,start,end});
+    if(selection!==requested)return;
+    selection={...requested,nativeChoices};
+    execute.disabled=false;status.textContent='请核对原值和拟写值，再确认所选字段。';
+  }catch{
+    if(selection===requested){selection=null;status.textContent='无法核实本人或字段原值。未提交。';}
+  }finally{preparing=false;}
+  return;
+}
+el('summary').textContent='可处理 '+ids.length+' 张，盘点另有 '+model.otherOwners+' 张不属于当前处理人。日期未核实的条目仅供核查。';
+el('execute').disabled=submitted||typeof window.runSyntheticBatch!=='function'||ids.length!==2;
+};
+execute.onclick=async event=>{
+  if(!event.isTrusted||submitted||!selection||preparing)return;
+  submitted=true;execute.disabled=true;
+  document.querySelectorAll('input,select,button').forEach(e=>e.disabled=true);
+  status.textContent='正在逐票核对并执行';
+  try{
+    if(foreground){
+      const choices=selection.nativeChoices.map(({id,fieldId,input})=>({id,fieldId,apply:input.checked}));
+      const outcome=await window.runForegroundBatch(choices);
+      status.textContent=outcome.status+' · '+outcome.items.map(item=>item.id+' '+item.status).join('，');
+    }else status.textContent=await window.runSyntheticBatch(selection);
+  }catch{status.textContent='已停止。请核对本地回执，勿重送。';}
+};
+</script></html>
