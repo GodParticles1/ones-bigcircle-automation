@@ -22,6 +22,8 @@ jobs:
       - run: python -m compileall reconciliation local-relay root-cause root-cause-sync transport-envelope transport-spool windows-agent bigcircle-control filesystem-exchange runtime-acceptance remote-transport cloudflare-remote-gateway/deploy
       - run: python reconciliation/tests/test_reconciliation.py
       - run: python reconciliation/tests/test_pipeline.py
+      - run: python -E -s -S -B reconciliation/tests/test_readonly_inventory.py
+      - run: python -I -S -B reconciliation/tests/receipt_flow.py
       - run: node browser-bridge/tests/draft_persistence_test.js
       - run: node --test browser-bridge/tests/popup_save_test.js
       - run: node browser-bridge/tests/root_cause_writer_test.js
